@@ -11,6 +11,7 @@ import Dashboard from './components/Dashboard/Dashboard';
 import PaymentForm from './components/PaymentForm';
 import PaymentList from './components/PaymentList';
 import MerchantList from './components/MerchantList';
+import PaymentSuccess from './components/PaymentSuccess';
 
 const AppRoutes: React.FC = () => {
     const theme = useAppSelector(state => state.app.theme);
@@ -30,6 +31,10 @@ const AppRoutes: React.FC = () => {
                             element={<PaymentForm />}
                         />
                         <Route path="/merchants" element={<MerchantList />} />
+                        <Route
+                            path="/payment-success"
+                            element={<PaymentSuccess />}
+                        />
                     </Routes>
                 </Layout>
             </Router>

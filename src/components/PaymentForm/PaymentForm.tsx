@@ -16,8 +16,9 @@ import { Payment as PaymentIcon } from '@mui/icons-material';
 import { useAppSelector, useAppDispatch } from '../../store';
 import { createPayment, clearError } from '../../store/slices/paymentsSlice';
 import { fetchMerchants } from '../../store/slices/merchantsSlice';
-import { PaymentFormData } from '../../types';
+import { PaymentFormData, CustomerCheckoutData } from '../../types';
 import { StyledContainer, StyledCard } from './PaymentForm.styles';
+import CustomerCheckout from '../CustomerCheckout';
 
 const PaymentForm: React.FC = () => {
     const dispatch = useAppDispatch();
@@ -37,6 +38,7 @@ const PaymentForm: React.FC = () => {
     });
 
     const [success, setSuccess] = useState(false);
+    const [showCheckout, setShowCheckout] = useState(false);
 
     useEffect(() => {
         dispatch(fetchMerchants());
@@ -54,10 +56,17 @@ const PaymentForm: React.FC = () => {
 
     const handleSelectChange = (e: any) => {
         const { name, value } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: value,
-        }));
+        setFormData(prev => {
+            const updated = {
+                ...prev,
+                [name]: value,
+            };
+            // Cash App Pay only supports USD, so auto-set currency to USD
+            if (name === 'paymentMethod' && value === 'cashapp') {
+                updated.currency = 'usd';
+            }
+            return updated;
+        });
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -65,6 +74,12 @@ const PaymentForm: React.FC = () => {
         setSuccess(false);
 
         if (!formData.merchantId || formData.amount <= 0) {
+            return;
+        }
+
+        // For Cash App Pay, show customer checkout instead of platform collection
+        if (formData.paymentMethod === 'cashapp') {
+            setShowCheckout(true);
             return;
         }
 
@@ -84,11 +99,55 @@ const PaymentForm: React.FC = () => {
         }
     };
 
+    const handleCheckoutSuccess = () => {
+        setShowCheckout(false);
+        setSuccess(true);
+        setFormData({
+            merchantId: '',
+            amount: 0,
+            currency: 'usd',
+            description: '',
+            paymentMethod: 'card',
+        });
+        setTimeout(() => setSuccess(false), 5000);
+    };
+
+    const handleCheckoutCancel = () => {
+        setShowCheckout(false);
+    };
+
     const formatAmount = (amount: number) => {
         return (amount / 100).toFixed(2);
     };
 
     const activeMerchants = merchants.filter(m => m.isActive);
+
+    // Show customer checkout for Cash App Pay
+    if (showCheckout && formData.paymentMethod === 'cashapp') {
+        const selectedMerchant = merchants.find(
+            m => m.id === formData.merchantId
+        );
+        const checkoutData: CustomerCheckoutData = {
+            merchantId: formData.merchantId,
+            amount: formData.amount,
+            currency: formData.currency,
+            description: formData.description,
+            paymentMethod: 'cashapp',
+        };
+
+        return (
+            <CustomerCheckout
+                checkoutData={checkoutData}
+                merchantName={
+                    selectedMerchant?.businessName ||
+                    selectedMerchant?.name ||
+                    'Merchant'
+                }
+                onSuccess={handleCheckoutSuccess}
+                onCancel={handleCheckoutCancel}
+            />
+        );
+    }
 
     return (
         <StyledContainer>
@@ -96,7 +155,9 @@ const PaymentForm: React.FC = () => {
                 Collect Payment
             </Typography>
             <Typography variant="body1" color="text.secondary" gutterBottom>
-                Collect payments from merchants into your Stripe master account
+                {formData.paymentMethod === 'cashapp'
+                    ? 'Cash App Pay: Customer checkout flow (Customer → Merchant)'
+                    : 'Collect payments from merchants into your Stripe master account'}
             </Typography>
 
             <StyledCard>
@@ -175,10 +236,17 @@ const PaymentForm: React.FC = () => {
                                 >
                                     <MenuItem value="card">Card</MenuItem>
                                     <MenuItem value="cashapp">
-                                        Cash App
+                                        Cash App Pay (Customer Checkout)
                                     </MenuItem>
                                 </Select>
                             </FormControl>
+                            {formData.paymentMethod === 'cashapp' && (
+                                <Alert severity="info">
+                                    Cash App Pay uses customer checkout flow
+                                    (Customer → Merchant). You'll be redirected
+                                    to complete the payment.
+                                </Alert>
+                            )}
 
                             <TextField
                                 name="description"

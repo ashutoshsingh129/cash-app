@@ -1,13 +1,13 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { Payment, PaymentFormData, ApiResponse } from '../../types';
-import { stripeService } from '../../services/stripeService';
+import { backendApiService } from '../../services/backendApi';
 
 export const fetchPayments = createAsyncThunk(
     'payments/fetchPayments',
     async (_, { rejectWithValue }) => {
         try {
             const response: ApiResponse<Payment[]> =
-                await stripeService.getPayments();
+                await backendApiService.getPayments();
 
             if (response.success) {
                 return response.data;
@@ -29,7 +29,7 @@ export const fetchPaymentById = createAsyncThunk(
     async (id: string, { rejectWithValue }) => {
         try {
             const response: ApiResponse<Payment | null> =
-                await stripeService.getPaymentById(id);
+                await backendApiService.getPaymentById(id);
 
             if (response.success && response.data) {
                 return response.data;
@@ -51,7 +51,7 @@ export const createPayment = createAsyncThunk(
     async (paymentData: PaymentFormData, { rejectWithValue }) => {
         try {
             const response: ApiResponse<Payment> =
-                await stripeService.createPayment(paymentData);
+                await backendApiService.createPayment(paymentData);
 
             if (response.success) {
                 return response.data;

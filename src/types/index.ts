@@ -59,6 +59,14 @@ export interface PaymentFormData {
     paymentMethod: 'card' | 'cashapp';
 }
 
+export interface CustomerCheckoutData {
+    merchantId: string;
+    amount: number;
+    currency: string;
+    description?: string;
+    paymentMethod: 'card' | 'cashapp';
+}
+
 export interface StripeConfig {
     publishableKey: string;
 }

@@ -1,13 +1,13 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { Merchant, ApiResponse } from '../../types';
-import { stripeService } from '../../services/stripeService';
+import { backendApiService } from '../../services/backendApi';
 
 export const fetchMerchants = createAsyncThunk(
     'merchants/fetchMerchants',
     async (_, { rejectWithValue }) => {
         try {
             const response: ApiResponse<Merchant[]> =
-                await stripeService.getMerchants();
+                await backendApiService.getMerchants();
 
             if (response.success) {
                 return response.data;
@@ -29,7 +29,7 @@ export const fetchMerchantById = createAsyncThunk(
     async (id: string, { rejectWithValue }) => {
         try {
             const response: ApiResponse<Merchant | null> =
-                await stripeService.getMerchantById(id);
+                await backendApiService.getMerchantById(id);
 
             if (response.success && response.data) {
                 return response.data;
@@ -54,7 +54,7 @@ export const createMerchant = createAsyncThunk(
     ) => {
         try {
             const response: ApiResponse<Merchant> =
-                await stripeService.createMerchant(merchantData);
+                await backendApiService.createMerchant(merchantData);
 
             if (response.success) {
                 return response.data;

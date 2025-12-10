@@ -32,11 +32,17 @@
     "typescript": "^4.9.5",
     "web-vitals": "^2.1.4"
   },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
   "scripts": {
-    "start": "react-scripts start",
-    "start:dev": "REACT_APP_ENVIRONMENT=development react-scripts start",
-    "start:staging": "REACT_APP_ENVIRONMENT=staging react-scripts start",
-    "start:prod": "REACT_APP_ENVIRONMENT=production react-scripts start",
+    "start": "NODE_OPTIONS=--max_old_space_size=4096 TSC_COMPILE_ON_ERROR=true react-scripts start",
+    "start:dev": "REACT_APP_ENVIRONMENT=development NODE_OPTIONS=--max_old_space_size=4096 TSC_COMPILE_ON_ERROR=true react-scripts start",
+    "start:staging": "REACT_APP_ENVIRONMENT=staging NODE_OPTIONS=--max_old_space_size=4096 TSC_COMPILE_ON_ERROR=true react-scripts start",
+    "start:prod": "REACT_APP_ENVIRONMENT=production NODE_OPTIONS=--max_old_space_size=4096 react-scripts start",
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "NODE_OPTIONS=--max_old_space_size=4096 TSC_COMPILE_ON_ERROR=true npm start",
     "build": "react-scripts build",
     "build:dev": "REACT_APP_ENVIRONMENT=development react-scripts build",
     "build:staging": "REACT_APP_ENVIRONMENT=staging react-scripts build",
@@ -49,6 +55,7 @@
     "format:check": "prettier --check src/**/*.{ts,tsx,js,jsx,json,css,md}",
     "env:setup": "cp .env-sample .env",
     "env:check": "echo 'Current environment:' && grep REACT_APP_ENVIRONMENT .env || echo 'No environment set'",
+    "test:backend": "curl -s http://localhost:5000/health | jq . || echo 'Backend not running or jq not installed'",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {

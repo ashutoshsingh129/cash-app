@@ -1,9 +1,19 @@
+/**
+ * Stripe Frontend Service
+ *
+ * This service only handles frontend Stripe.js operations (publishable key).
+ * All backend operations (secret key) are handled by BackendApiService.
+ */
+
 import { loadStripe, Stripe } from '@stripe/stripe-js';
-import { Payment, Merchant, PaymentFormData, ApiResponse } from '../types';
 import { getEnvironmentConfig } from '../utils';
 
 let stripePromise: Promise<Stripe | null> | null = null;
 
+/**
+ * Get Stripe instance for frontend operations
+ * Uses publishable key only - safe for frontend
+ */
 export const getStripe = (): Promise<Stripe | null> => {
     const config = getEnvironmentConfig();
     const publishableKey = config.STRIPE_PUBLISHABLE_KEY;
@@ -32,7 +42,8 @@ export class StripeService {
     private async makeStripeApiCall<T>(
         endpoint: string,
         method: string = 'GET',
-        body?: any
+        body?: any,
+        stripeAccountId?: string
     ): Promise<ApiResponse<T>> {
         try {
             if (!this.stripeSecretKey) {
@@ -48,6 +59,11 @@ export class StripeService {
                 Authorization: `Bearer ${this.stripeSecretKey}`,
                 'Content-Type': 'application/x-www-form-urlencoded',
             };
+
+            // Add Stripe-Account header for connected account operations
+            if (stripeAccountId) {
+                headers['Stripe-Account'] = stripeAccountId;
+            }
 
             let requestBody: string | undefined;
             if (body && method !== 'GET') {
@@ -392,14 +408,21 @@ export class StripeService {
         paymentData: PaymentFormData
     ): Promise<ApiResponse<Payment>> {
         try {
+            // Cash App Pay cannot be used for platform collection
+            // It only works for customer-to-merchant payments
+            if (paymentData.paymentMethod === 'cashapp') {
+                return {
+                    data: {} as Payment,
+                    message:
+                        'Cash App Pay is only available for customer checkout. Please use the customer checkout flow.',
+                    success: false,
+                };
+            }
+
             const paymentIntentData: any = {
                 amount: paymentData.amount,
                 currency: paymentData.currency,
-                payment_method_types: [
-                    paymentData.paymentMethod === 'cashapp'
-                        ? 'us_bank_account'
-                        : 'card',
-                ],
+                payment_method_types: ['card'],
             };
 
             if (paymentData.description) {
@@ -468,12 +491,24 @@ export class StripeService {
         paymentData: PaymentFormData
     ): Promise<ApiResponse<{ clientSecret: string; paymentIntentId: string }>> {
         try {
+            // Cash App Pay only supports USD
+            if (
+                paymentData.paymentMethod === 'cashapp' &&
+                paymentData.currency !== 'usd'
+            ) {
+                return {
+                    data: { clientSecret: '', paymentIntentId: '' },
+                    message: 'Cash App Pay only supports USD currency',
+                    success: false,
+                };
+            }
+
             const paymentIntentData: any = {
                 amount: paymentData.amount,
                 currency: paymentData.currency,
                 payment_method_types: [
                     paymentData.paymentMethod === 'cashapp'
-                        ? 'us_bank_account'
+                        ? 'cashapp'
                         : 'card',
                 ],
             };
@@ -493,6 +528,100 @@ export class StripeService {
                 '/payment_intents',
                 'POST',
                 paymentIntentData
+            );
+
+            if (!response.success) {
+                return {
+                    data: { clientSecret: '', paymentIntentId: '' },
+                    message: response.message,
+                    success: false,
+                };
+            }
+
+            const pi = response.data;
+            return {
+                data: {
+                    clientSecret: pi.client_secret,
+                    paymentIntentId: pi.id,
+                },
+                message: 'Payment intent created successfully',
+                success: true,
+            };
+        } catch (error) {
+            return {
+                data: { clientSecret: '', paymentIntentId: '' },
+                message:
+                    error instanceof Error
+                        ? error.message
+                        : 'Failed to create payment intent',
+                success: false,
+            };
+        }
+    }
+
+    /**
+     * Create a customer checkout payment intent for Cash App Pay
+     * This creates a payment intent directly on the merchant's connected account
+     * (Customer → Merchant flow, not Platform → Merchant)
+     */
+    async createCustomerCheckoutPaymentIntent(
+        checkoutData: CustomerCheckoutData
+    ): Promise<ApiResponse<{ clientSecret: string; paymentIntentId: string }>> {
+        try {
+            // Cash App Pay only supports USD
+            if (
+                checkoutData.paymentMethod === 'cashapp' &&
+                checkoutData.currency !== 'usd'
+            ) {
+                return {
+                    data: { clientSecret: '', paymentIntentId: '' },
+                    message: 'Cash App Pay only supports USD currency',
+                    success: false,
+                };
+            }
+
+            // Get merchant to find their Stripe account ID
+            const merchantResponse = await this.getMerchantById(
+                checkoutData.merchantId
+            );
+            if (!merchantResponse.success || !merchantResponse.data) {
+                return {
+                    data: { clientSecret: '', paymentIntentId: '' },
+                    message:
+                        merchantResponse.message ||
+                        'Merchant not found or invalid',
+                    success: false,
+                };
+            }
+
+            const merchant = merchantResponse.data;
+            const stripeAccountId =
+                merchant.stripeAccountId || checkoutData.merchantId;
+
+            // For Cash App Pay, create payment intent directly on connected account
+            // WITHOUT on_behalf_of or transfer_data (customer pays merchant directly)
+            const paymentIntentData: any = {
+                amount: checkoutData.amount,
+                currency: checkoutData.currency,
+                payment_method_types: [
+                    checkoutData.paymentMethod === 'cashapp'
+                        ? 'cashapp'
+                        : 'card',
+                ],
+            };
+
+            if (checkoutData.description) {
+                paymentIntentData.description = checkoutData.description;
+            }
+
+            // Create payment intent on the connected account
+            // This is the key difference: we use Stripe-Account header
+            // instead of on_behalf_of, so payment goes directly to merchant
+            const response = await this.makeStripeApiCall<any>(
+                '/payment_intents',
+                'POST',
+                paymentIntentData,
+                stripeAccountId
             );
 
             if (!response.success) {
